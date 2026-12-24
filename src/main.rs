@@ -50,8 +50,8 @@ fn start_page() -> String {
     page
 }
 
-fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: bool) -> wry::Result<Tab> {
-    let (p1, p2, p3) = (proxy.clone(), proxy.clone(), proxy.clone());
+// The home page with your saved settings. Also used by the reload button.
+fn home_html(private: bool) -> String {
     let mut home = start_page();
     // Bring back the saved theme and password manager, or show the popup.
     match std::fs::read_to_string("choices") {
@@ -61,6 +61,12 @@ fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: boo
     if private {
         home.push_str("<script>document.body.className='p';pv.hidden=true</script>");
     }
+    home
+}
+
+fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: bool) -> wry::Result<Tab> {
+    let (p1, p2, p3) = (proxy.clone(), proxy.clone(), proxy.clone());
+    let home = home_html(private);
     let extensions = std::env::current_dir().unwrap_or_default().join("extensions");
     let mut builder = WebViewBuilder::new()
         .with_bounds(rect(window, TOP, None))
@@ -69,7 +75,12 @@ fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: boo
         .with_html(home)
         .with_ipc_handler(move |r: Request<String>| {
             // Web pages can reach this too, so it only accepts this one message.
-            if let Some(v) = r.body().strip_prefix("save:") {
+            if let Some(data) = r.body().strip_prefix("bm:") {
+                // Only MXN's own pages may replace the bookmarks, not websites.
+                if !r.uri().to_string().starts_with("http") && data.len() < 1_000_000 {
+                    let _ = std::fs::write("bookmarks.html", data);
+                }
+            } else if let Some(v) = r.body().strip_prefix("save:") {
                 let allowed = ["red", "blue", "yellow", "proton", "bitwarden", "on", "off", "google", "startpage", "ddg"];
                 if v.split(',').all(|x| allowed.contains(&x)) {
                     let _ = std::fs::write("choices", v);
@@ -183,7 +194,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     ("back", _) => { let _ = tabs[active].view.evaluate_script("history.back()"); }
                     ("fwd", _) => { let _ = tabs[active].view.evaluate_script("history.forward()"); }
-                    ("reload", _) => { let _ = tabs[active].view.evaluate_script("location.reload()"); }
+                    ("reload", _) => {
+                        // Reloading the built-in page leaves it blank, so load it again instead.
+                        let t = &tabs[active];
+                        if t.url.starts_with("http") {
+                            let _ = t.view.evaluate_script("location.reload()");
+                        } else {
+                            let _ = t.view.load_html(&home_html(t.title.starts_with("🟣")));
+                        }
+                    }
                     ("go", _) => {
                         if let Some((engine, text)) = arg.split_once(':') {
                             if !text.is_empty() {

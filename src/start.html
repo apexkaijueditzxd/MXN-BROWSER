@@ -44,6 +44,7 @@ body.flat{background:#000}#ck{font-size:22px;margin-bottom:12px}[hidden]{display
 <label>Home search<select id="en"><option value="google">Google</option><option value="startpage">Startpage</option><option value="ddg">DuckDuckGo</option></select></label>
 <label>Clock<select id="cl"><option value="off">Hide</option><option value="on">Show</option></select></label>
 <label>Background glow<select id="gl"><option value="on">On</option><option value="off">Off (pure black)</option></select></label>
+<label>Import bookmarks file<input type="file" id="bf" accept=".html,.htm"></label>
 <p id="help"></p>
 <button id="ok" class="go">Done</button>
 </dialog>
@@ -59,7 +60,7 @@ function apply(){
   f.querySelector('input').placeholder='Search with '+en.selectedOptions[0].text;
   pl.href=pw.value==='proton'?'https://pass.proton.me':'https://vault.bitwarden.com';
   pl.textContent=pw.selectedOptions[0].text;
-  help.textContent='Open '+bm.value+', export bookmarks, and save the file as bookmarks.html in the MXN folder.';
+  help.textContent='Open '+bm.value+', export bookmarks, then choose that file above.';
 }
 function side(){d.classList.add('side');ti.textContent='Settings'}
 function load(v){const [t,p,l,e,c,g]=(v||'').split(',');if(e)en.value=e;if(c)cl.value=c;if(g)gl.value=g;if(l)ql.value=l;if(v)side();if(t)th.value=t;if(p)pw.value=p;apply();return !!v}
@@ -83,13 +84,25 @@ let saved='';try{saved=localStorage.getItem('mxn')||''}catch(e){}
 if(!load(saved)&&!window.ipc)d.showModal();
 </script>
 <script>
-// Move the imported bookmarks into one tidy panel.
-addEventListener('DOMContentLoaded',()=>{
-  const links=document.querySelectorAll('body>p');
-  if(!links.length)return;
+// Show bookmarks in one tidy panel.
+function panel(items){
+  document.querySelector('.bm')?.remove();
+  if(!items.length)return;
   const box=document.createElement('details');box.className='bm';box.open=true;
   box.innerHTML='<summary>★ Bookmarks</summary><div></div>';
-  box.lastChild.append(...links);
+  box.lastChild.append(...items);
   document.querySelector('main').append(box);
-});
+}
+addEventListener('DOMContentLoaded',()=>panel([...document.querySelectorAll('body>p')]));
+bf.onchange=async()=>{
+  const file=bf.files[0];if(!file)return;
+  const doc=new DOMParser().parseFromString(await file.text(),'text/html');
+  const links=[...doc.querySelectorAll('a[href^="http"]')].slice(0,500).map(x=>({
+    url:x.getAttribute('href').replace(/["<>]/g,encodeURIComponent),
+    name:x.textContent.replace(/[<>]/g,'')}));
+  if(!links.length){help.textContent='No bookmarks found in that file.';return}
+  if(window.ipc)window.ipc.postMessage('bm:'+links.map(l=>'<A HREF="'+l.url+'">'+l.name.replace(/&/g,'&amp;')+'</A>').join('\n'));
+  panel(links.map(l=>{const p=document.createElement('p'),a=document.createElement('a');a.href=l.url;a.textContent=l.name;p.append(a);return p}));
+  help.textContent='Imported '+links.length+' bookmarks.';
+};
 </script>
