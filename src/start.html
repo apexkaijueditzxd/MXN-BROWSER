@@ -20,6 +20,12 @@ dialog{background:#141014;color:#fff;border:1px solid var(--a);border-radius:18p
 dialog::backdrop{background:#000a}label{display:block;margin:12px 0}select{background:#2a222a;width:100%}
 dialog.side{margin:0 0 0 auto;height:100%;max-height:100%;box-sizing:border-box;border-width:0 0 0 2px;border-radius:0;width:min(300px,85%)}
 body.flat{background:#000}#ck{font-size:22px;margin-bottom:12px}[hidden]{display:none!important}
+.bm{margin-top:28px;padding:14px;border-radius:20px;background:#ffffff0d;border:1px solid #ffffff1f}
+.bm summary{cursor:pointer;font-weight:bold}
+.bm div{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:12px;max-height:240px;overflow-y:auto}
+.bm p{margin:0;min-width:0}
+.bm a{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#ffffff12;border:1px solid #ffffff1a}
+.bm a:hover{background:var(--b)}
 </style>
 <div class="top"><button id="set">⚙ Settings</button><button id="pv">Private tab</button></div>
 <main>
@@ -75,4 +81,15 @@ const tick=()=>ck.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',m
 tick();setInterval(tick,1000);
 let saved='';try{saved=localStorage.getItem('mxn')||''}catch(e){}
 if(!load(saved)&&!window.ipc)d.showModal();
+</script>
+<script>
+// Move the imported bookmarks into one tidy panel.
+addEventListener('DOMContentLoaded',()=>{
+  const links=document.querySelectorAll('body>p');
+  if(!links.length)return;
+  const box=document.createElement('details');box.className='bm';box.open=true;
+  box.innerHTML='<summary>★ Bookmarks</summary><div></div>';
+  box.lastChild.append(...links);
+  document.querySelector('main').append(box);
+});
 </script>
