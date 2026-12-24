@@ -15,7 +15,33 @@ jobs:
           Expand-Archive ubol.zip -DestinationPath ublock
       - name: Make installer
         run: |
-          choco install innosetup --version=6.4.3 -y --allow-downgrade
+          @'
+          [Setup]
+          AppName=MXN
+          AppVersion=1.0
+          DefaultDirName={localappdata}\Programs\MXN
+          PrivilegesRequired=lowest
+          DisableProgramGroupPage=yes
+          DisableDirPage=yes
+          #if FileExists(SourcePath + "icon.ico")
+          SetupIconFile=icon.ico
+          #endif
+          UninstallDisplayIcon={app}\MXN.exe
+          OutputDir=out
+          OutputBaseFilename=MXN-Setup
+          CloseApplications=yes
+
+          [Files]
+          Source: "target\release\MXN.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "ublock\*"; DestDir: "{app}\extensions\ublock"; Flags: recursesubdirs ignoreversion skipifsourcedoesntexist
+
+          [Icons]
+          Name: "{autoprograms}\MXN"; Filename: "{app}\MXN.exe"; WorkingDir: "{app}"
+          Name: "{autodesktop}\MXN"; Filename: "{app}\MXN.exe"; WorkingDir: "{app}"
+
+          [Run]
+          Filename: "{app}\MXN.exe"; Description: "Open MXN"; Flags: nowait postinstall skipifsilent
+          '@ | Set-Content installer.iss
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
       - uses: actions/upload-artifact@v4
         with:
