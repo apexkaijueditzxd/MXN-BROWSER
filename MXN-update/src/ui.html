@@ -1,0 +1,48 @@
+<meta charset="utf-8"><style>
+*{box-sizing:border-box}
+body{margin:0;height:84px;overflow:hidden;background:#12060a;color:#eee;font:13px "Segoe UI",sans-serif;user-select:none}
+.row{display:flex;align-items:center;gap:6px;padding:0 8px;height:42px}
+#tabs{background:#070204;overflow:hidden}
+button,input,select{font:inherit;color:inherit;border:0;outline:0;height:30px;border-radius:9px}
+button{background:transparent;cursor:pointer;min-width:30px}
+button:hover{background:#ffffff1f}
+.tab{display:flex;min-width:0;width:180px;background:#ffffff0d;border-radius:9px}
+.tab.on{background:#4a0d18;box-shadow:inset 0 -2px #ff1f3d}
+.tab.pv{background:#2a1045}.tab.pv.on{background:#4c1d80;box-shadow:inset 0 -2px #c084fc}
+.name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;padding:0 10px}
+.pb{background:#6d28d9;padding:0 12px}.pb:hover{background:#8b5cf6}
+.nav{font-size:17px}
+#a{flex:1;min-width:0;background:#ffffff14;border-radius:15px;padding:0 14px}
+#a:focus{box-shadow:0 0 0 2px #ff1f3d}
+select{background:#2a0f16;padding:0 6px}
+</style>
+<div class="row" id="tabs"></div>
+<div class="row">
+<button class="nav" title="Back" onclick="send('back')">←</button><button class="nav" title="Forward" onclick="send('fwd')">→</button><button class="nav" title="Reload" onclick="send('reload')">⟳</button>
+<input id="a" placeholder="Search or type an address" spellcheck="false">
+<select id="e"><option value="g">Google</option><option value="s">Startpage</option></select>
+</div>
+<script>
+const send = m => window.ipc.postMessage(m);
+a.onkeydown = ev => { if (ev.key === 'Enter') send('go:' + e.value + ':' + a.value.trim()); };
+a.onfocus = () => a.select();
+function button(parent, text, msg, cls) {
+  const b = document.createElement('button');
+  b.textContent = text; b.className = cls || ''; b.onclick = () => send(msg);
+  parent.appendChild(b);
+}
+function draw(titles, active, url) {
+  tabs.textContent = '';
+  titles.forEach((t, i) => {
+    const d = document.createElement('div');
+    d.className = 'tab' + (i === active ? ' on' : '') + (t.startsWith('🟣') ? ' pv' : '');
+    button(d, t, 'sel:' + i, 'name');
+    button(d, '×', 'close:' + i);
+    tabs.appendChild(d);
+  });
+  button(tabs, '+', 'new');
+  button(tabs, 'Private', 'private', 'pb');
+  if (document.activeElement !== a) a.value = url.startsWith('http') && !url.includes('start.') ? url : '';
+}
+send('ready');
+</script>
