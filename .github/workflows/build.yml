@@ -6,7 +6,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo build --release
+      - name: Get ad blocker
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R uBlockOrigin/uBOL-home -p "*chromium*.zip" -O ubol.zip
+          Expand-Archive ubol.zip -DestinationPath ublock
+      - name: Make installer
+        run: |
+          choco install innosetup --version=6.4.3 -y --allow-downgrade
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: MXN
-          path: target/release/MXN.exe
+          name: MXN-Setup
+          path: out/MXN-Setup.exe
