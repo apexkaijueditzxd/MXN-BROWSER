@@ -1,0 +1,34 @@
+<meta charset="utf-8"><style>
+body{margin:0;font:13px sans-serif;background:#222;color:#eee;overflow:hidden}
+div{display:flex;gap:4px;padding:5px}
+button,input,select{height:26px}
+#a{flex:1}
+.t{max-width:180px;overflow:hidden;white-space:nowrap}
+.on{font-weight:bold}
+</style>
+<div id="tabs"></div>
+<div>
+<button onclick="send('back')">←</button><button onclick="send('fwd')">→</button><button onclick="send('reload')">⟳</button>
+<input id="a" placeholder="Search or type an address">
+<select id="e"><option value="g">Google</option><option value="s">Startpage</option></select>
+</div>
+<script>
+const send = m => window.ipc.postMessage(m);
+a.onkeydown = ev => { if (ev.key === 'Enter') send('go:' + e.value + ':' + a.value.trim()); };
+function draw(titles, active, url) {
+  tabs.textContent = '';
+  const add = (text, msg, cls) => {
+    const b = document.createElement('button');
+    b.textContent = text; b.className = cls || ''; b.onclick = () => send(msg);
+    tabs.appendChild(b);
+  };
+  titles.forEach((t, i) => {
+    add(t, 'sel:' + i, i === active ? 't on' : 't');
+    add('×', 'close:' + i);
+  });
+  add('+', 'new');
+  add('Private', 'private');
+  if (document.activeElement !== a) a.value = url.startsWith('http') && !url.includes('start.') ? url : '';
+}
+send('ready');
+</script>

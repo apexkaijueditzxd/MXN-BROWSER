@@ -1,0 +1,14 @@
+[package]
+name = "MXN"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tao = "0.34"
+wry = "0.53"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1
