@@ -6,12 +6,13 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Window, WindowBuilder},
 };
+use tao::{platform::windows::IconExtWindows, window::Icon};
 use wry::{
     dpi::LogicalPosition, http::Request, PageLoadEvent, Rect, WebView, WebViewBuilder,
     WebViewBuilderExtWindows,
 };
 
-const TOP: f64 = 72.0;
+const TOP: f64 = 84.0;
 
 enum Msg {
     Ui(String),
@@ -61,10 +62,9 @@ fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: boo
         home.push_str("<script>document.body.className='p';pv.hidden=true</script>");
     }
     let extensions = std::env::current_dir().unwrap_or_default().join("extensions");
-    let view = WebViewBuilder::new()
+    let mut builder = WebViewBuilder::new()
         .with_bounds(rect(window, TOP, None))
         .with_browser_extensions_enabled(true)
-        .with_extensions_path(extensions)
         .with_incognito(private)
         .with_html(home)
         .with_ipc_handler(move |r: Request<String>| {
@@ -86,7 +86,12 @@ fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: boo
                 let _ = p2.send_event(Msg::Url(id, url));
             }
         })
-        .build_as_child(window)?;
+        ;
+    // A missing folder makes WebView2 setup fail, so only load it if it is there.
+    if extensions.is_dir() {
+        builder = builder.with_extensions_path(extensions);
+    }
+    let view = builder.build_as_child(window)?;
     Ok(Tab { id, title: if private { "🟣 Private".into() } else { "Start".into() }, url: String::new(), view })
 }
 
@@ -107,9 +112,20 @@ fn target(engine: &str, text: &str) -> String {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() {
+    // Look for extensions, bookmarks and settings next to MXN.exe.
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        let _ = std::env::set_current_dir(dir);
+    }
+    if let Err(e) = run() {
+        let _ = std::fs::write("error.txt", e.to_string());
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
-    let window = WindowBuilder::new().with_title("MXN").build(&event_loop)?;
+    let window = WindowBuilder::new().with_title("MXN")
+        .with_window_icon(Icon::from_resource(1, None).ok()).build(&event_loop)?;
     let proxy = event_loop.create_proxy();
 
     let ui_proxy = proxy.clone();

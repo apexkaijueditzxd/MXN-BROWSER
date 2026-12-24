@@ -6,7 +6,7 @@
 :root{color-scheme:dark;--a:#ff1f3d;--b:#a80018;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 body{margin:0;min-height:100vh;color:#fff;font:16px system-ui,sans-serif;text-align:center;background:radial-gradient(circle at 15% 15%,color-mix(in srgb,var(--a) 40%,transparent),transparent 45%),radial-gradient(circle at 85% 25%,color-mix(in srgb,var(--b) 40%,transparent),transparent 45%),#050205}
 body.blue{--a:#1e90ff;--b:#0038a8}body.yellow{--a:#ffd60a;--b:#a87b00}body.p{--a:#a855f7;--b:#5b21b6}
-main{max-width:560px;margin:auto;padding:16vh 16px 32px}
+main{max-width:560px;margin:auto;padding:10vh 16px 32px}
 h1{font:900 72px Orbitron,Impact,sans-serif;letter-spacing:8px;margin:0 0 28px;color:var(--a);text-shadow:0 0 30px var(--b)}
 form.s{display:flex;gap:8px;padding:6px;border-radius:40px;background:#ffffff14;border:1px solid #ffffff33;box-shadow:0 0 30px var(--b)}
 input,button,select{font:inherit;border:0;border-radius:30px;padding:11px 16px;color:#fff;background:#ffffff1a}
@@ -23,6 +23,7 @@ body.flat{background:#000}#ck{font-size:22px;margin-bottom:12px}[hidden]{display
 </style>
 <div class="top"><button id="set">⚙ Settings</button><button id="pv">Private tab</button></div>
 <main>
+<svg width="84" height="84" viewBox="0 0 100 100" aria-label="MXN logo"><rect x="3" y="3" width="94" height="94" rx="22" fill="var(--b)"/><path d="M22 73V28L50 58L78 28V73" fill="none" stroke="#fff" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
 <h1>MXN</h1>
 <div id="ck" hidden></div>
 <form class="s" action="https://www.google.com/search"><input name="q" placeholder="Search with Google"><button class="go">Search</button></form>
