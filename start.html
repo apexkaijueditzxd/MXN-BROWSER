@@ -1,0 +1,82 @@
+<meta charset="utf-8"><title>MXN Home</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="A dark browser home page named MXN with Google search, red, blue and yellow themes, and a popup for choosing a password manager and bookmark steps.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap">
+<style>
+:root{color-scheme:dark;--a:#ff1f3d;--b:#a80018;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{margin:0;min-height:100vh;color:#fff;font:16px system-ui,sans-serif;text-align:center;background:radial-gradient(circle at 15% 15%,color-mix(in srgb,var(--a) 40%,transparent),transparent 45%),radial-gradient(circle at 85% 25%,color-mix(in srgb,var(--b) 40%,transparent),transparent 45%),#050205}
+body.blue{--a:#1e90ff;--b:#0038a8}body.yellow{--a:#ffd60a;--b:#a87b00}body.p{--a:#a855f7;--b:#5b21b6}
+main{max-width:560px;margin:auto;padding:10vh 16px 32px}
+h1{font:900 72px Orbitron,Impact,sans-serif;letter-spacing:8px;margin:0 0 28px;color:var(--a);text-shadow:0 0 30px var(--b)}
+form.s{display:flex;gap:8px;padding:6px;border-radius:40px;background:#ffffff14;border:1px solid #ffffff33;box-shadow:0 0 30px var(--b)}
+input,button,select{font:inherit;border:0;border-radius:30px;padding:11px 16px;color:#fff;background:#ffffff1a}
+input{flex:1;min-width:0;background:transparent}button{cursor:pointer}
+.go{background:#ff7a00;color:#111;font-weight:bold}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:28px}
+a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:14px;background:var(--b)}
+.top{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;gap:8px}
+#pv{background:#8b2cff}
+dialog{background:#141014;color:#fff;border:1px solid var(--a);border-radius:18px;width:min(340px,85%)}
+dialog::backdrop{background:#000a}label{display:block;margin:12px 0}select{background:#2a222a;width:100%}
+dialog.side{margin:0 0 0 auto;height:100%;max-height:100%;box-sizing:border-box;border-width:0 0 0 2px;border-radius:0;width:min(300px,85%)}
+body.flat{background:#000}#ck{font-size:22px;margin-bottom:12px}[hidden]{display:none!important}
+fieldset{border:1px solid #ffffff22;border-radius:12px;margin:0 0 12px;text-align:left}legend{color:var(--a);font-weight:bold}dialog{max-height:90vh}
+</style>
+<div class="top"><button id="set">⚙ Settings</button><button id="pv">Private tab</button></div>
+<main>
+<svg width="84" height="84" viewBox="0 0 100 100" aria-label="MXN logo"><rect x="3" y="3" width="94" height="94" rx="22" fill="var(--b)"/><path d="M22 73V28L50 58L78 28V73" fill="none" stroke="#fff" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1>MXN</h1>
+<div id="ck" hidden></div>
+<form class="s" action="https://www.google.com/search"><input name="q" placeholder="Search with Google"><button class="go">Search</button></form>
+<nav><a href="https://www.youtube.com">YouTube</a><a href="https://www.wikipedia.org">Wikipedia</a><a id="pl" href="https://pass.proton.me">Passwords</a></nav>
+</main>
+<dialog id="d">
+<h2 id="ti">Set up MXN</h2>
+<fieldset><legend>Appearance</legend><label>Theme<select id="theme"><option value="red">Red</option><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label><label>Background glow<select id="glow"><option value="on">On</option><option value="off">Off</option></select></label></fieldset>
+<fieldset><legend>Search &amp; New Tab</legend><label>Search engine<select id="engine"><option value="google">Google</option><option value="startpage">Startpage</option><option value="ddg">DuckDuckGo</option></select></label><label>Clock<select id="clock"><option value="off">Off</option><option value="on">On</option></select></label><label>Quick links<select id="links"><option value="on">On</option><option value="off">Off</option></select></label></fieldset>
+<fieldset><legend>Bookmarks &amp; Import</legend><label>Import bookmarks from HTML<input type="file" id="bf" accept=".html,.htm"></label><button id="ex">Export backup</button></fieldset>
+<fieldset><legend>Privacy &amp; Data</legend><label>Password manager<select id="passwords"><option value="proton">Proton Pass</option><option value="bitwarden">Bitwarden</option></select></label><p id="ver"></p></fieldset>
+<p id="help"></p>
+<button id="ok" class="go">Done</button>
+</dialog>
+<script>
+const CFG=/*CFG*/{},VER=/*VER*/'',PRIV=/*PRIV*/false;
+const F=['theme','glow','engine','clock','links','passwords'],$=i=>document.getElementById(i);
+const ENG={google:['https://www.google.com/search','q'],startpage:['https://www.startpage.com/sp/search','query'],ddg:['https://duckduckgo.com/','q']};
+function apply(){
+  document.body.className=(PRIV?'p':$('theme').value)+($('glow').value==='off'?' flat':'');
+  document.querySelector('nav').hidden=$('links').value==='off';
+  ck.hidden=$('clock').value==='off';
+  const [url,key]=ENG[$('engine').value],f=document.querySelector('form.s');
+  f.action=url;const q=f.querySelector('input');q.name=key;q.placeholder='Search with '+$('engine').selectedOptions[0].text;
+  pl.textContent=$('passwords').selectedOptions[0].text;
+  pl.href=$('passwords').value==='proton'?'https://pass.proton.me':'https://vault.bitwarden.com';
+}
+function sync(c){F.forEach(k=>{if([...$(k).options].some(o=>o.value===c[k]))$(k).value=c[k]});apply()}
+let timer;
+function save(){clearTimeout(timer);timer=setTimeout(()=>window.ipc&&ipc.postMessage('save:'+JSON.stringify(Object.fromEntries(F.map(k=>[k,$(k).value])))),250)}
+F.forEach(k=>$(k).onchange=()=>{apply();save()});
+function side(){d.classList.add('side');ti.textContent='Settings'}
+set.onclick=()=>d.showModal();
+ok.onclick=()=>{save();d.close();side()};
+ex.onclick=()=>{if(window.ipc){ipc.postMessage('export');help.textContent='Saved to Downloads\\MXN-backup.'}};
+pv.onclick=()=>window.ipc&&ipc.postMessage('private');
+pv.hidden=PRIV;
+ver.textContent='WebView2 version: '+(VER||'unknown')+'. Windows updates it through Microsoft Edge Update.';
+const tick=()=>ck.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+tick();setInterval(tick,1000);
+sync(CFG);
+if(CFG.theme)side();else if(!PRIV)d.showModal();
+</script>
+<script>
+bf.onchange=async()=>{
+  const file=bf.files[0];if(!file)return;
+  const doc=new DOMParser().parseFromString(await file.text(),'text/html');
+  const links=[...doc.querySelectorAll('a[href^="http"]')].slice(0,500).map(x=>({
+    url:x.getAttribute('href').replace(/["<>]/g,encodeURIComponent),
+    name:x.textContent.replace(/[<>]/g,'')}));
+  if(!links.length){help.textContent='No bookmarks found in that file.';return}
+  if(window.ipc)window.ipc.postMessage('bm:'+links.map(l=>'<A HREF="'+l.url+'">'+l.name.replace(/&/g,'&amp;')+'</A>').join('\n'));
+  help.textContent='Imported '+links.length+' bookmarks.';
+};
+</script>
