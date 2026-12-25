@@ -1,0 +1,77 @@
+<meta charset="utf-8"><style>
+*{box-sizing:border-box}
+body{margin:0;height:112px;overflow:hidden;background:#2b1a1f;color:#eee;font:12px "Segoe UI",sans-serif;user-select:none}
+.row{display:flex;align-items:center;gap:4px;padding:0 8px;white-space:nowrap;overflow:hidden}
+button,input{font:inherit;color:inherit;border:0;outline:0;background:transparent}
+button{cursor:pointer}
+#tabs{height:40px;align-items:flex-end;background:#0f0709;gap:0;padding-top:6px}
+.tab{display:flex;align-items:center;flex:0 1 230px;min-width:60px;height:34px;padding:0 6px 0 12px;gap:8px;border-radius:10px 10px 0 0}
+.tab:hover{background:#1d1013}
+.tab.on{background:#2b1a1f}
+.tab:not(.on)::after{content:"";width:1px;height:16px;background:#ffffff2a;margin-right:-7px}
+.dot{flex:none;width:14px;height:14px;border-radius:4px;background:#c1001f}
+.pv .dot{background:#8b5cf6}
+.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left;padding:0}
+.x,.plus,.nav{flex:none;border-radius:50%}
+.x{width:20px;height:20px}
+.plus,.nav{width:28px;height:28px;font-size:17px}
+.plus{margin:0 0 3px 6px}
+button.x:hover,.plus:hover,.nav:hover{background:#ffffff22}
+.pb{margin:0 0 4px auto;padding:4px 12px;border-radius:12px;background:#4c1d80}
+#nav{height:40px}
+#a{flex:1;min-width:0;height:30px;border-radius:15px;background:#150b0e;padding:0 16px;font-size:13px}
+#a:focus{box-shadow:0 0 0 2px #ff1f3d}
+#marks{height:32px;border-bottom:1px solid #0005;padding-bottom:4px}
+#marks button{flex:none;max-width:160px;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:12px}
+#marks button:hover{background:#ffffff1c}
+#marks span{opacity:.5;padding-left:8px}
+</style>
+<div class="row" id="tabs"></div>
+<div class="row" id="nav">
+<button class="nav" title="Back" onclick="send('back')">←</button><button class="nav" title="Forward" onclick="send('fwd')">→</button><button class="nav" title="Reload" onclick="send('reload')">⟳</button>
+<input id="a" placeholder="Search or type an address" spellcheck="false">
+<button class="nav" id="st" title="Bookmark this page" onclick="send('star')">☆</button>
+</div>
+<div class="row" id="marks"></div>
+<script>
+const send = m => window.ipc.postMessage(m);
+const bar = document.getElementById('marks');
+a.onkeydown = ev => { if (ev.key === 'Enter') send('go:' + a.value); };
+a.onfocus = () => a.select();
+addEventListener('keydown', ev => {
+  const k = ev.key.toLowerCase();
+  if (!ev.ctrlKey || ev.altKey || k.length !== 1 || !'twlr'.includes(k)) return;
+  ev.preventDefault(); send('key:' + (ev.shiftKey && k === 't' ? 'T' : k));
+}, true);
+bar.onwheel = ev => bar.scrollLeft += ev.deltaY;
+function starred() { st.textContent = '★'; setTimeout(() => st.textContent = '☆', 1500); }
+function el(parent, tag, cls, text, msg) {
+  const x = document.createElement(tag);
+  x.className = cls; x.textContent = text || '';
+  if (msg) x.onclick = e => { e.stopPropagation(); send(msg); };
+  parent.appendChild(x);
+  return x;
+}
+function marks(list) {
+  bar.textContent = '';
+  if (!list.length) el(bar, 'span', '', 'Click ☆ to add a bookmark here');
+  for (const [url, name] of list) {
+    const text = new DOMParser().parseFromString(name, 'text/html').body.textContent || url;
+    el(bar, 'button', '', text, 'open:' + url).title = url;
+  }
+}
+function draw(titles, active, url) {
+  tabs.textContent = '';
+  titles.forEach((t, i) => {
+    const pv = t.startsWith('🟣');
+    const d = el(tabs, 'div', 'tab' + (i === active ? ' on' : '') + (pv ? ' pv' : ''), '', 'sel:' + i);
+    el(d, 'span', 'dot');
+    el(d, 'button', 'name', t.replace('🟣 ', ''), 'sel:' + i).title = t;
+    el(d, 'button', 'x', '×', 'close:' + i);
+  });
+  el(tabs, 'button', 'plus', '+', 'new').title = 'New tab (Ctrl+T)';
+  el(tabs, 'button', 'pb', 'Private', 'private');
+  if (document.activeElement !== a) a.value = url.startsWith('http') && !url.includes('start.') ? url : '';
+}
+send('ready');
+</script>
