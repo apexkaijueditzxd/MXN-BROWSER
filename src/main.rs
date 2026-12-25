@@ -10,6 +10,7 @@ use tao::{platform::windows::IconExtWindows, window::Icon};
 use wry::{
     dpi::LogicalPosition, http::Request, PageLoadEvent, Rect, WebView, WebViewBuilder,
     WebViewBuilderExtWindows,
+    MemoryUsageLevel, WebContext, WebViewExtWindows,
 };
 
 const TOP: f64 = 84.0;
@@ -35,11 +36,23 @@ fn rect(window: &Window, top: f64, height: Option<f64>) -> Rect {
     }
 }
 
-// Start page plus the links from bookmarks.html (an export from another browser).
-fn start_page() -> String {
-    let mut page = include_str!("start.html").to_string();
-    let file = std::fs::read_to_string("bookmarks.html").unwrap_or_default();
-    for part in file.split("<A ").skip(1) {
+const KEYS: &str = "addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!e.ctrlKey||e.altKey||k.length!==1||!'twlr'.includes(k))return;e.preventDefault();window.ipc.postMessage('key:'+(e.shiftKey&&k==='t'?'T':k))},true)";
+
+fn read(name: &str) -> String {
+    std::fs::read_to_string(name).unwrap_or_default()
+}
+
+fn settings() -> serde_json::Value {
+    serde_json::from_str(&read("settings.json")).unwrap_or_else(|_| serde_json::json!({}))
+}
+
+fn home_html(private: bool) -> String {
+    let version = wry::webview_version().unwrap_or_default();
+    let mut page = include_str!("start.html")
+        .replace("/*CFG*/{}", &settings().to_string())
+        .replace("/*VER*/''", &format!("{version:?}"))
+        .replace("/*PRIV*/false", if private { "true" } else { "false" });
+    for part in read("bookmarks.html").split("<A ").skip(1) {
         let Some((attrs, rest)) = part.split_once('>') else { continue };
         let Some((name, _)) = rest.split_once("</A>") else { continue };
         let Some(url) = attrs.split("HREF=\"").nth(1).and_then(|u| u.split('"').next()) else { continue };
@@ -50,43 +63,65 @@ fn start_page() -> String {
     page
 }
 
-// The home page with your saved settings. Also used by the reload button.
-fn home_html(private: bool) -> String {
-    let mut home = start_page();
-    // Bring back the saved theme and password manager, or show the popup.
-    match std::fs::read_to_string("choices") {
-        Ok(v) => home.push_str(&format!("<script>load({v:?})</script>")),
-        Err(_) => home.push_str("<script>if(window.d)d.showModal()</script>"),
-    }
-    if private {
-        home.push_str("<script>document.body.className='p';pv.hidden=true</script>");
-    }
-    home
+// Copies bookmarks and settings to Downloads\MXN-backup.
+fn export() {
+    let dir = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Downloads").join("MXN-backup");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("bookmarks.html"), format!("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n{}\n</DL><p>\n", read("bookmarks.html")));
+    let _ = std::fs::write(dir.join("settings.json"), settings().to_string());
 }
 
-fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: bool) -> wry::Result<Tab> {
+// Keeps your data in AppData\Local\MXN, away from the program files.
+fn data_folder() -> std::path::PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let app = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let data = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("MXN");
+    let _ = std::fs::create_dir_all(&data);
+    let _ = std::env::set_current_dir(&data);
+    // Bring over data saved by older versions.
+    if !data.join("bookmarks.html").exists() {
+        let _ = std::fs::copy(app.join("bookmarks.html"), data.join("bookmarks.html"));
+    }
+    if !data.join("profile").exists() {
+        let _ = std::fs::rename(app.join("MXN.exe.WebView2"), data.join("profile"));
+    }
+    if !data.join("settings.json").exists() {
+        let old = std::fs::read_to_string(app.join("choices")).unwrap_or_default();
+        if !old.is_empty() {
+            let keys = ["theme", "passwords", "links", "engine", "clock", "glow"];
+            let map: serde_json::Map<String, serde_json::Value> = keys.iter().zip(old.split(',')).map(|(k, v)| (k.to_string(), v.into())).collect();
+            let _ = std::fs::write("settings.json", serde_json::Value::Object(map).to_string());
+        }
+    }
+    app
+}
+
+fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, context: &mut WebContext, app: &std::path::Path, id: usize, private: bool) -> wry::Result<Tab> {
     let (p1, p2, p3) = (proxy.clone(), proxy.clone(), proxy.clone());
-    let home = home_html(private);
-    let extensions = std::env::current_dir().unwrap_or_default().join("extensions");
-    let mut builder = WebViewBuilder::new()
+    let extensions = app.join("extensions");
+    let mut builder = WebViewBuilder::new_with_web_context(context)
         .with_bounds(rect(window, TOP, None))
         .with_browser_extensions_enabled(true)
         .with_incognito(private)
-        .with_html(home)
+        .with_html(home_html(private))
+        .with_initialization_script(KEYS)
         .with_ipc_handler(move |r: Request<String>| {
-            // Web pages can reach this too, so it only accepts this one message.
-            if let Some(data) = r.body().strip_prefix("bm:") {
-                // Only MXN's own pages may replace the bookmarks, not websites.
-                if !r.uri().to_string().starts_with("http") && data.len() < 1_000_000 {
+            let own_page = !r.uri().to_string().starts_with("http");
+            let body = r.body().as_str();
+            if body.starts_with("key:") || body == "private" {
+                let _ = p3.send_event(Msg::Ui(body.into()));
+            } else if own_page && body == "export" {
+                export();
+            } else if let Some(data) = body.strip_prefix("bm:") {
+                if own_page && data.len() < 1_000_000 {
                     let _ = std::fs::write("bookmarks.html", data);
                 }
-            } else if let Some(v) = r.body().strip_prefix("save:") {
-                let allowed = ["red", "blue", "yellow", "proton", "bitwarden", "on", "off", "google", "startpage", "ddg"];
-                if v.split(',').all(|x| allowed.contains(&x)) {
-                    let _ = std::fs::write("choices", v);
+            } else if let Some(v) = body.strip_prefix("save:") {
+                let ok = serde_json::from_str::<serde_json::Value>(v).is_ok_and(|v| v.is_object());
+                if own_page && ok && v.len() < 2000 && !v.contains('<') {
+                    let _ = std::fs::write("settings.json", v);
+                    let _ = p3.send_event(Msg::Ui("sync".into()));
                 }
-            } else if r.body() == "private" {
-                let _ = p3.send_event(Msg::Ui("private".into()));
             }
         })
         .with_document_title_changed_handler(move |t| {
@@ -96,9 +131,7 @@ fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: boo
             if matches!(e, PageLoadEvent::Finished) {
                 let _ = p2.send_event(Msg::Url(id, url));
             }
-        })
-        ;
-    // A missing folder makes WebView2 setup fail, so only load it if it is there.
+        });
     if extensions.is_dir() {
         builder = builder.with_extensions_path(extensions);
     }
@@ -106,9 +139,24 @@ fn new_tab(window: &Window, proxy: &EventLoopProxy<Msg>, id: usize, private: boo
     Ok(Tab { id, title: if private { "🟣 Private".into() } else { "Start".into() }, url: String::new(), view })
 }
 
-fn target(engine: &str, text: &str) -> String {
-    if text.starts_with("http://") || text.starts_with("https://") {
+fn add_bookmark(url: &str, title: &str) {
+    let url = url.replace('"', "%22").replace('<', "%3C").replace('>', "%3E");
+    let name = title.replace(['<', '>'], "").replace('&', "&amp;");
+    let mut file = std::fs::read_to_string("bookmarks.html").unwrap_or_default();
+    if !file.contains(&format!("HREF=\"{url}\"")) {
+        file.push_str(&format!("\n<A HREF=\"{url}\">{name}</A>"));
+        let _ = std::fs::write("bookmarks.html", file);
+    }
+}
+
+fn target(text: &str) -> String {
+    let text = text.trim();
+    let lower = text.to_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
         return text.into();
+    }
+    if lower.starts_with("localhost") {
+        return format!("http://{text}");
     }
     if text.contains('.') && !text.contains(' ') {
         return format!("https://{text}");
@@ -116,31 +164,30 @@ fn target(engine: &str, text: &str) -> String {
     let q: String = text.bytes().map(|b| {
         if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }
     }).collect();
-    if engine == "s" {
-        format!("https://www.startpage.com/sp/search?query={q}")
-    } else {
-        format!("https://www.google.com/search?q={q}")
+    match settings()["engine"].as_str() {
+        Some("startpage") => format!("https://www.startpage.com/sp/search?query={q}"),
+        Some("ddg") => format!("https://duckduckgo.com/?q={q}"),
+        _ => format!("https://www.google.com/search?q={q}"),
     }
 }
 
 fn main() {
-    // Look for extensions, bookmarks and settings next to MXN.exe.
-    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
-        let _ = std::env::set_current_dir(dir);
-    }
     if let Err(e) = run() {
         let _ = std::fs::write("error.txt", e.to_string());
     }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let app = data_folder();
+    let mut context = WebContext::new(std::env::current_dir().ok().map(|d| d.join("profile")));
+    let mut closed: Vec<String> = Vec::new();
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let window = WindowBuilder::new().with_title("MXN")
         .with_window_icon(Icon::from_resource(1, None).ok()).build(&event_loop)?;
     let proxy = event_loop.create_proxy();
 
     let ui_proxy = proxy.clone();
-    let ui = WebViewBuilder::new()
+    let ui = WebViewBuilder::new_with_web_context(&mut context)
         .with_bounds(rect(&window, 0.0, Some(TOP)))
         .with_browser_extensions_enabled(true)
         .with_html(include_str!("ui.html"))
@@ -149,7 +196,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
         .build_as_child(&window)?;
 
-    let mut tabs = vec![new_tab(&window, &proxy, 0, false)?];
+    let mut tabs = vec![new_tab(&window, &proxy, &mut context, &app, 0, false)?];
     let (mut active, mut next_id) = (0usize, 1usize);
 
     event_loop.run(move |event, _, flow| {
@@ -172,11 +219,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(t) = tabs.iter_mut().find(|t| t.id == id) { t.url = url; }
             }
             Event::UserEvent(Msg::Ui(m)) => {
+                let m = match m.as_str() {
+                    "key:t" => "new".to_string(),
+                    "key:w" => format!("close:{active}"),
+                    "key:r" => "reload".to_string(),
+                    "key:T" => "reopen".to_string(),
+                    "key:l" => {
+                        let _ = ui.focus();
+                        let _ = ui.evaluate_script("a.focus()");
+                        return;
+                    }
+                    _ => m,
+                };
                 let (cmd, arg) = m.split_once(':').unwrap_or((&m, ""));
                 let index = arg.parse::<usize>().ok().filter(|i| *i < tabs.len());
                 match (cmd, index) {
                     ("new" | "private", _) => {
-                        if let Ok(t) = new_tab(&window, &proxy, next_id, cmd == "private") {
+                        if let Ok(t) = new_tab(&window, &proxy, &mut context, &app, next_id, cmd == "private") {
                             tabs.push(t);
                             active = tabs.len() - 1;
                             next_id += 1;
@@ -184,13 +243,34 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     ("sel", Some(i)) => active = i,
                     ("close", Some(i)) => {
-                        tabs.remove(i);
+                        let old = tabs.remove(i);
+                        // Private pages are never remembered.
+                        if old.url.starts_with("http") && !old.title.starts_with("🟣") {
+                            closed.push(old.url.clone());
+                        }
                         if tabs.is_empty() {
                             *flow = ControlFlow::Exit;
                             return;
                         }
                         if i < active { active -= 1; }
                         active = active.min(tabs.len() - 1);
+                    }
+                    ("reopen", _) => {
+                        if let Some(url) = closed.pop() {
+                            if let Ok(t) = new_tab(&window, &proxy, &mut context, &app, next_id, false) {
+                                let _ = t.view.load_url(&url);
+                                tabs.push(t);
+                                active = tabs.len() - 1;
+                                next_id += 1;
+                            }
+                        }
+                    }
+                    ("sync", _) => {
+                        let script = format!("window.sync&&sync({})", settings());
+                        for t in tabs.iter().filter(|t| !t.url.starts_with("http")) {
+                            let _ = t.view.evaluate_script(&script);
+                        }
+                        return;
                     }
                     ("back", _) => { let _ = tabs[active].view.evaluate_script("history.back()"); }
                     ("fwd", _) => { let _ = tabs[active].view.evaluate_script("history.forward()"); }
@@ -203,17 +283,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = t.view.load_html(&home_html(t.title.starts_with("🟣")));
                         }
                     }
+                    ("star", _) => {
+                        let t = &tabs[active];
+                        if t.url.starts_with("http") {
+                            add_bookmark(&t.url, t.title.trim_start_matches("🟣 "));
+                            let _ = ui.evaluate_script("starred()");
+                        }
+                    }
                     ("go", _) => {
-                        if let Some((engine, text)) = arg.split_once(':') {
-                            if !text.is_empty() {
-                                let _ = tabs[active].view.load_url(&target(engine, text));
-                            }
+                        if !arg.is_empty() {
+                            let _ = tabs[active].view.load_url(&target(arg));
                         }
                     }
                     _ => {}
                 }
                 for (i, t) in tabs.iter().enumerate() {
                     let _ = t.view.set_visible(i == active);
+                    // Ask hidden tabs to use less memory.
+                    let _ = t.view.set_memory_usage_level(if i == active { MemoryUsageLevel::Normal } else { MemoryUsageLevel::Low });
                 }
             }
             _ => return,

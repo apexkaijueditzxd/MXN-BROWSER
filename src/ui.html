@@ -20,12 +20,18 @@ select{background:#2a0f16;padding:0 6px}
 <div class="row">
 <button class="nav" title="Back" onclick="send('back')">←</button><button class="nav" title="Forward" onclick="send('fwd')">→</button><button class="nav" title="Reload" onclick="send('reload')">⟳</button>
 <input id="a" placeholder="Search or type an address" spellcheck="false">
-<select id="e"><option value="g">Google</option><option value="s">Startpage</option></select>
+<button class="nav" id="st" title="Bookmark this page" onclick="send('star')">☆</button>
 </div>
 <script>
 const send = m => window.ipc.postMessage(m);
-a.onkeydown = ev => { if (ev.key === 'Enter') send('go:' + e.value + ':' + a.value.trim()); };
+a.onkeydown = ev => { if (ev.key === 'Enter') send('go:' + a.value); };
+addEventListener('keydown', ev => {
+  const k = ev.key.toLowerCase();
+  if (!ev.ctrlKey || ev.altKey || k.length !== 1 || !'twlr'.includes(k)) return;
+  ev.preventDefault(); send('key:' + (ev.shiftKey && k === 't' ? 'T' : k));
+}, true);
 a.onfocus = () => a.select();
+function starred() { st.textContent = '★'; setTimeout(() => st.textContent = '☆', 1500); }
 function button(parent, text, msg, cls) {
   const b = document.createElement('button');
   b.textContent = text; b.className = cls || ''; b.onclick = () => send(msg);

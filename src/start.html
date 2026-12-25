@@ -26,6 +26,7 @@ body.flat{background:#000}#ck{font-size:22px;margin-bottom:12px}[hidden]{display
 .bm p{margin:0;min-width:0}
 .bm a{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#ffffff12;border:1px solid #ffffff1a}
 .bm a:hover{background:var(--b)}
+fieldset{border:1px solid #ffffff22;border-radius:12px;margin:0 0 12px;text-align:left}legend{color:var(--a);font-weight:bold}dialog{max-height:90vh}
 </style>
 <div class="top"><button id="set">⚙ Settings</button><button id="pv">Private tab</button></div>
 <main>
@@ -37,51 +38,41 @@ body.flat{background:#000}#ck{font-size:22px;margin-bottom:12px}[hidden]{display
 </main>
 <dialog id="d">
 <h2 id="ti">Set up MXN</h2>
-<label>Theme<select id="th"><option value="red">Red</option><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
-<label>Passwords<select id="pw"><option value="proton">Proton Pass</option><option value="bitwarden">Bitwarden</option></select></label>
-<label>Bookmarks from<select id="bm"><option value="brave://bookmarks">Brave</option><option value="chrome://bookmarks">Chrome</option><option value="edge://favorites">Edge</option><option value="Firefox (press Ctrl+Shift+O)">Firefox</option></select></label>
-<label>Quick links<select id="ql"><option value="on">Show</option><option value="off">Hide</option></select></label>
-<label>Home search<select id="en"><option value="google">Google</option><option value="startpage">Startpage</option><option value="ddg">DuckDuckGo</option></select></label>
-<label>Clock<select id="cl"><option value="off">Hide</option><option value="on">Show</option></select></label>
-<label>Background glow<select id="gl"><option value="on">On</option><option value="off">Off (pure black)</option></select></label>
-<label>Import bookmarks file<input type="file" id="bf" accept=".html,.htm"></label>
+<fieldset><legend>Appearance</legend><label>Theme<select id="theme"><option value="red">Red</option><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label><label>Background glow<select id="glow"><option value="on">On</option><option value="off">Off</option></select></label></fieldset>
+<fieldset><legend>Search &amp; New Tab</legend><label>Search engine<select id="engine"><option value="google">Google</option><option value="startpage">Startpage</option><option value="ddg">DuckDuckGo</option></select></label><label>Clock<select id="clock"><option value="off">Off</option><option value="on">On</option></select></label><label>Quick links<select id="links"><option value="on">On</option><option value="off">Off</option></select></label></fieldset>
+<fieldset><legend>Bookmarks &amp; Import</legend><label>Import bookmarks from HTML<input type="file" id="bf" accept=".html,.htm"></label><button id="ex">Export backup</button></fieldset>
+<fieldset><legend>Privacy &amp; Data</legend><label>Password manager<select id="passwords"><option value="proton">Proton Pass</option><option value="bitwarden">Bitwarden</option></select></label><p id="ver"></p></fieldset>
 <p id="help"></p>
 <button id="ok" class="go">Done</button>
 </dialog>
 <script>
-const priv=()=>document.body.classList.contains('p');
+const CFG=/*CFG*/{},VER=/*VER*/'',PRIV=/*PRIV*/false;
+const F=['theme','glow','engine','clock','links','passwords'],$=i=>document.getElementById(i);
+const ENG={google:['https://www.google.com/search','q'],startpage:['https://www.startpage.com/sp/search','query'],ddg:['https://duckduckgo.com/','q']};
 function apply(){
-  if(!priv())document.body.className=th.value;
-  document.querySelector('nav').hidden=ql.value==='off';
-  ck.hidden=cl.value==='off';
-  document.body.classList.toggle('flat',gl.value==='off');
-  const [url,key]={google:['https://www.google.com/search','q'],startpage:['https://www.startpage.com/sp/search','query'],ddg:['https://duckduckgo.com/','q']}[en.value];
-  const f=document.querySelector('form.s');f.action=url;f.querySelector('input').name=key;
-  f.querySelector('input').placeholder='Search with '+en.selectedOptions[0].text;
-  pl.href=pw.value==='proton'?'https://pass.proton.me':'https://vault.bitwarden.com';
-  pl.textContent=pw.selectedOptions[0].text;
-  help.textContent='Open '+bm.value+', export bookmarks, then choose that file above.';
+  document.body.className=(PRIV?'p':$('theme').value)+($('glow').value==='off'?' flat':'');
+  document.querySelector('nav').hidden=$('links').value==='off';
+  ck.hidden=$('clock').value==='off';
+  const [url,key]=ENG[$('engine').value],f=document.querySelector('form.s');
+  f.action=url;const q=f.querySelector('input');q.name=key;q.placeholder='Search with '+$('engine').selectedOptions[0].text;
+  pl.textContent=$('passwords').selectedOptions[0].text;
+  pl.href=$('passwords').value==='proton'?'https://pass.proton.me':'https://vault.bitwarden.com';
 }
+function sync(c){F.forEach(k=>{if([...$(k).options].some(o=>o.value===c[k]))$(k).value=c[k]});apply()}
+let timer;
+function save(){clearTimeout(timer);timer=setTimeout(()=>window.ipc&&ipc.postMessage('save:'+JSON.stringify(Object.fromEntries(F.map(k=>[k,$(k).value])))),250)}
+F.forEach(k=>$(k).onchange=()=>{apply();save()});
 function side(){d.classList.add('side');ti.textContent='Settings'}
-function load(v){const [t,p,l,e,c,g]=(v||'').split(',');if(e)en.value=e;if(c)cl.value=c;if(g)gl.value=g;if(l)ql.value=l;if(v)side();if(t)th.value=t;if(p)pw.value=p;apply();return !!v}
-th.onchange=pw.onchange=bm.onchange=ql.onchange=en.onchange=cl.onchange=gl.onchange=apply;
 set.onclick=()=>d.showModal();
-ok.onclick=()=>{
-  const v=th.value+','+pw.value+','+ql.value+','+en.value+','+cl.value+','+gl.value;
-  try{localStorage.setItem('mxn',v)}catch(e){}
-  if(window.ipc)window.ipc.postMessage('save:'+v);
-  d.close();side();
-};
-pv.onclick=()=>{
-  if(window.ipc)return window.ipc.postMessage('private');
-  const on=document.body.classList.contains('p');
-  document.body.className=on?th.value:'p';
-  pv.textContent=on?'Private tab':'Exit private preview';
-};
+ok.onclick=()=>{save();d.close();side()};
+ex.onclick=()=>{if(window.ipc){ipc.postMessage('export');help.textContent='Saved to Downloads\\MXN-backup.'}};
+pv.onclick=()=>window.ipc&&ipc.postMessage('private');
+pv.hidden=PRIV;
+ver.textContent='WebView2 version: '+(VER||'unknown')+'. Windows updates it through Microsoft Edge Update.';
 const tick=()=>ck.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 tick();setInterval(tick,1000);
-let saved='';try{saved=localStorage.getItem('mxn')||''}catch(e){}
-if(!load(saved)&&!window.ipc)d.showModal();
+sync(CFG);
+if(CFG.theme)side();else if(!PRIV)d.showModal();
 </script>
 <script>
 // Show bookmarks in one tidy panel.
